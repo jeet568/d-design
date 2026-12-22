@@ -102,3 +102,58 @@ def test_what_the_product_is_needs_a_returned_page_that_says_it() -> None:
     [fact] = verify_about(lines, (site,))
     assert (fact.id, fact.value, fact.source, fact.status) == ("a1", None, "cited", "approved")
     assert fact.citation is not None and fact.citation.url == site.url
+
+
+def test_grounding_429_falls_back_to_brief_facts_only() -> None:
+    import asyncio
+
+    import httpx
+
+    from engine.llm.gemini import Seam
+    from engine.studio.research import research
+    from lib.result import Ok
+    from tests.fakes import _no_sleep
+
+    class _QuotaStub:
+        async def post(self, url: str, *, json: object, headers: dict[str, str]) -> httpx.Response:
+            del url, json, headers
+            return httpx.Response(
+                429,
+                json={"error": {"status": "RESOURCE_EXHAUSTED", "message": "quota exceeded"}},
+            )
+
+    brief = Brief(
+        id="b",
+        prompt="Launch SolarPod to 25 pilot homes.",
+        ask="Book a demo",
+        pasted=[Pasted(title="Stats", text="Average savings are 18%.")],
+    )
+    seam = Seam(api_key="g-key", transport=_QuotaStub(), sleep=_no_sleep)
+    got = asyncio.run(research(seam, brief, model="gemini-3.5-flash-lite", year=2026))
+    assert isinstance(got, Ok)
+    assert [f.text for f in got.value] == [f.text for f in user_facts(brief)]
+    assert all(f.source == "user" and f.citation is None for f in got.value)
+
+
+def test_unrelated_research_error_is_not_swallowed() -> None:
+    import asyncio
+
+    import httpx
+
+    from engine.llm.gemini import Seam
+    from engine.studio.research import research
+    from lib.result import Err
+    from tests.fakes import _no_sleep
+
+    class _AuthFailStub:
+        async def post(self, url: str, *, json: object, headers: dict[str, str]) -> httpx.Response:
+            del url, json, headers
+            return httpx.Response(
+                401, json={"error": {"status": "UNAUTHENTICATED", "message": "bad key"}}
+            )
+
+    brief = Brief(id="b", prompt="Launch SolarPod to 25 pilot homes.")
+    seam = Seam(api_key="bad", transport=_AuthFailStub(), sleep=_no_sleep)
+    got = asyncio.run(research(seam, brief, model="gemini-3.5-flash-lite", year=2026))
+    assert isinstance(got, Err)
+    assert got.error.kind == "transport"

@@ -265,13 +265,18 @@ def _tool() -> dict[str, object]:
     return {"googleSearch": {}}
 
 
+def _grounding_quota_error(error: ModelError) -> bool:
+    return error.kind == "rate_limit" and "RESOURCE_EXHAUSTED" in error.detail
+
+
 async def research(
     seam: Seam, brief: Brief, *, model: str, year: int
 ) -> Result[list[Fact], ModelError]:
     """Layer 1. The brief's own facts, then two searches at once: the product
     file (what it is, does, costs, and who it competes with) and the market
     evidence the arc needs. Only what a returned page quotes is kept.
-    Research off means the user's facts only."""
+    Research off, or Google Search grounding returning 429 RESOURCE_EXHAUSTED,
+    falls back cleanly to the user's own brief facts."""
     mine = user_facts(brief)
     if not brief.research:
         return ok(mine)
@@ -301,6 +306,8 @@ async def research(
 
     got_product, got_market = await asyncio.gather(call(PRODUCT, product), call(SYSTEM, market))
     if isinstance(got_market, Err) and isinstance(got_product, Err):
+        if _grounding_quota_error(got_market.error) and _grounding_quota_error(got_product.error):
+            return ok(mine)
         return got_market
     about: list[Fact] = []
     candidates: list[Candidate] = []
