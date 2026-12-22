@@ -53,7 +53,7 @@ def _offline(seen: list[str], allow: str) -> Callable[[Route], Awaitable[None]]:
 
 async def _open(browser: Browser, path: Path, seen: list[str]) -> Page:
     ctx = await browser.new_context(viewport={"width": 1280, "height": 720})
-    url = "file://" + str(path)
+    url = path.resolve().as_uri()  # noqa: ASYNC240 - one local path
     await ctx.route("**/*", _offline(seen, url))
     page = await ctx.new_page()
     await page.goto(url)
@@ -150,7 +150,7 @@ def test_deep_link_opens_that_slide(engine: str, tmp_path: Path) -> None:
             browser = await getattr(pw, engine).launch()
             ctx = await browser.new_context()
             page = await ctx.new_page()
-            await page.goto(f"file://{path}#3")
+            await page.goto(f"{path.resolve().as_uri()}#3")
             assert (await _state(page))[0] == 2
             await browser.close()
 

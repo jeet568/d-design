@@ -13,12 +13,12 @@ const SHOWN = 4;
 export function YourDecks() {
   const [decks, setDecks] = useState<DeckRow[]>([]);
   useEffect(() => {
-    let live = true;
-    void loadDecks().then((r) => {
-      if (live && r?.ok) setDecks(r.value);
+    const controller = new AbortController();
+    void loadDecks(controller.signal).then((r) => {
+      if (!controller.signal.aborted && r?.ok) setDecks(r.value);
     });
     return () => {
-      live = false;
+      controller.abort();
     };
   }, []);
   if (decks.length === 0) return null;

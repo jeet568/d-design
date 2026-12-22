@@ -37,7 +37,7 @@ from store.tenant import AnyStore, Tenant, open_store
 FINAL = {"ready", "error", "aborted"}
 MAX_SCREENS = 6
 MIN_SLIDES = 5  # what the composer offers; an outline keeps at least this many
-POLL_S = 0.4
+POLL_S = 1.0
 
 
 class CreateDeck(BaseModel):
@@ -433,11 +433,14 @@ def create_app(
         async def stream() -> AsyncIterator[str]:
             seen = since
             while True:
-                for event in t.events(deck_id, seen):
+                batch = await asyncio.to_thread(t.events, deck_id, seen)
+                for event in batch:
                     seen = int(str(event["seq"]))
                     kind = event.get("type", "message")
                     yield f"id: {seen}\nevent: {kind}\ndata: {json.dumps(event)}\n\n"
-                if t.read(deck_id).status in FINAL and not t.events(deck_id, seen):
+                if (
+                    await asyncio.to_thread(t.read, deck_id)
+                ).status in FINAL and not await asyncio.to_thread(t.events, deck_id, seen):
                     return
                 await asyncio.sleep(POLL_S)
 
@@ -454,7 +457,12 @@ def create_app(
         data = t.slide_png(deck_id, slide_id)
         if data is None:
             return _problem(404, "That slide isn't ready yet.")
-        return Response(data, media_type="image/png")
+        # Frontend passes ?v=<version> to bust cache on edits; private prevents shared caching.
+        return Response(
+            data,
+            media_type="image/png",
+            headers={"Cache-Control": "private, max-age=3600"},
+        )
 
     @api.get("/api/decks/{deck_id}/export.html", response_model=None)
     def export_html(

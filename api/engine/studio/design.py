@@ -10,7 +10,7 @@ from html import escape
 
 from engine.components import charts
 from engine.design.theme import Theme
-from engine.llm.openrouter import ModelError, Seam
+from engine.llm.gemini import ModelError, Seam
 from engine.models import Defect, SlidePlan
 from engine.studio.direct import SlideDirection
 from engine.studio.slide import PAIRS, Composed, fields_text, parser

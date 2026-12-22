@@ -44,3 +44,4 @@ docs/v4/plan/
 docs/findings.md
 docs/versions.md
 reports/
+*.log

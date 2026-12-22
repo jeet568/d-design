@@ -14,7 +14,7 @@ from collections.abc import Callable
 
 from pydantic import BaseModel, ValidationError
 
-from engine.llm.openrouter import ModelError, Reply, Seam, parse_fenced
+from engine.llm.gemini import ModelError, Reply, Seam, parse_fenced
 from engine.models import Storyline
 from lib.result import Err, Result, err, ok
 

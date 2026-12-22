@@ -11,7 +11,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from engine.llm.openrouter import ModelError, Seam
+from engine.llm.gemini import ModelError, Seam
 from engine.models import Defect, SlidePlan
 from engine.studio.direct import SlideDirection
 from engine.studio.slide import SCORING, Composed, fields_text, parser

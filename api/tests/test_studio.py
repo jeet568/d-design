@@ -64,11 +64,15 @@ def test_the_improver_sees_the_rendered_slide(tmp_path: Path) -> None:
     transport.post = spy  # type: ignore[method-assign]
     _build(tmp_path, transport, _story(2), improving=True)
     improve = [
-        b for b in sent if isinstance(b, dict) and isinstance(b["messages"][-1]["content"], list)
+        b
+        for b in sent
+        if isinstance(b, dict)
+        and isinstance(b.get("contents"), list)
+        and len(b["contents"][-1]["parts"]) > 1
     ]
     assert len(improve) == 2
-    parts = improve[0]["messages"][-1]["content"]
-    assert parts[1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+    parts = improve[0]["contents"][-1]["parts"]
+    assert parts[1]["inlineData"]["mimeType"] == "image/jpeg"
 
 
 def test_broken_designs_fall_to_the_code_layout_and_pass(tmp_path: Path) -> None:
@@ -85,9 +89,19 @@ def test_broken_designs_fall_to_the_code_layout_and_pass(tmp_path: Path) -> None
 
 def test_the_budget_stops_every_call_once_it_is_spent(tmp_path: Path) -> None:
     transport = Studio()
+    seam = Seam(api_key="k", transport=transport, sleep=_no_sleep)
+    post = transport.post
+
+    async def billed(url: str, *, json: object, headers: dict[str, str]):  # type: ignore[no-untyped-def]
+        resp = await post(url, json=json, headers=headers)
+        if seam.ledger:
+            seam.ledger[-1].cost_usd = 0.001  # Gemini API omits USD cost; simulate billing
+        return resp
+
+    transport.post = billed  # type: ignore[method-assign]
     built = asyncio.run(
         studio.build(
-            Seam(api_key="k", transport=transport, sleep=_no_sleep),
+            seam,
             _story(3),
             THEMES["ledger"],
             model="m",
@@ -143,7 +157,13 @@ def test_a_picture_lands_where_the_art_director_asked(tmp_path: Path) -> None:
     transport = Studio()
     built = asyncio.run(
         studio.build(
-            Seam(api_key="k", transport=transport, sleep=_no_sleep),
+            Seam(
+                api_key="k",
+                transport=transport,
+                sleep=_no_sleep,
+                cloudflare_account_id="acct-123",
+                cloudflare_api_token="cf-tok",
+            ),
             _story(3),
             theme,
             model="m",
@@ -151,7 +171,7 @@ def test_a_picture_lands_where_the_art_director_asked(tmp_path: Path) -> None:
             work_file=str(tmp_path / "qa.html"),
             shots_dir=str(tmp_path),
             budget_usd=1.0,
-            image_model="img",
+            image_model="@cf/black-forest-labs/flux-1-schnell",
         )
     )
     assert transport.calls.count("image") == 1  # the fake director asks for one, on slide 2
@@ -190,7 +210,11 @@ def test_the_persons_screenshot_is_placed_not_generated(tmp_path: Path) -> None:
     url = images.data_url(b"webp-bytes")
     transport = Studio()
     built = _build(
-        tmp_path, transport, story, image_model="img", screens={1: (url, "16:9", "Home")}
+        tmp_path,
+        transport,
+        story,
+        image_model="@cf/black-forest-labs/flux-1-schnell",
+        screens={1: (url, "16:9", "Home")},
     )
     assert url in built.slides[1].html
     assert transport.calls.count("image") <= 1  # only the art director's own pick, if any
@@ -199,7 +223,7 @@ def test_the_persons_screenshot_is_placed_not_generated(tmp_path: Path) -> None:
 def test_a_screenshot_slide_must_show_it_not_draw_a_screen() -> None:
     # Live, 2026-10-10: the designer drew a browser in flat SVG and the
     # person's own screenshot never reached the slide.
-    from engine.llm.openrouter import Reply
+    from engine.llm.gemini import Reply
     from engine.studio.slide import parser
     from lib.result import Err
 

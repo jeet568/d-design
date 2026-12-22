@@ -1,6 +1,4 @@
-"""Offline stand-ins for the model, one per behaviour the studio must handle.
-Each answers by the job its system prompt names: the art director, the
-designer, the improver, the repair, the editor."""
+"""Offline stand-ins for the Gemini model seam and Cloudflare image model."""
 
 from __future__ import annotations
 
@@ -26,8 +24,14 @@ def _ok(content: str) -> httpx.Response:
     return httpx.Response(
         200,
         json={
-            "choices": [{"message": {"content": content}, "finish_reason": "stop"}],
-            "usage": {"prompt_tokens": 10, "completion_tokens": 10, "cost": 0.001},
+            "candidates": [
+                {
+                    "content": {"parts": [{"text": content}]},
+                    "finishReason": "STOP",
+                }
+            ],
+            "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 10},
+            "modelVersion": "gemini-3.5-flash-lite",
         },
     )
 
@@ -48,12 +52,16 @@ def _names(user: str) -> list[str]:
 
 
 def _job(body: dict[str, object]) -> tuple[str, str]:
-    messages = body["messages"]
-    assert isinstance(messages, list)
-    system = messages[0]["content"]
-    system = system if isinstance(system, str) else " ".join(str(p.get("text", "")) for p in system)
-    user = messages[-1]["content"]
-    user = user if isinstance(user, str) else str(user[0]["text"])
+    sys_inst = body.get("systemInstruction")
+    system = ""
+    if isinstance(sys_inst, dict):
+        parts = sys_inst.get("parts")
+        if isinstance(parts, list):
+            system = " ".join(str(p.get("text", "")) for p in parts if isinstance(p, dict))
+    contents = body.get("contents")
+    assert isinstance(contents, list)
+    last_parts = contents[-1]["parts"] if isinstance(contents[-1], dict) else []
+    user = str(last_parts[0].get("text", "")) if isinstance(last_parts, list) and last_parts else ""
     openings = (
         ("You are the art director", "direct"),
         ("You are the creative director", "improve"),
@@ -65,7 +73,6 @@ def _job(body: dict[str, object]) -> tuple[str, str]:
 
 
 def _slide(user: str, *, off_canvas: bool = False) -> str:
-    """A clean column of the slide's fields, with every box the slide needs."""
     body = "".join(f'<p class="x" data-field="{n}">{_text(user, n)}</p>' for n in _names(user))
     boxes = ""
     if "chart of" in user or "<dd-chart" in user:
@@ -87,21 +94,19 @@ def _slide(user: str, *, off_canvas: bool = False) -> str:
 
 @dataclass
 class Studio:
-    """A model that does every job cleanly: a plan for every slide, then a
-    clean slide from the designer, the improver and any repair."""
-
     calls: list[str] = field(default_factory=list)
-    broken: bool = False  # every slide it writes puts its text off the canvas
-    prompts: list[str] = field(default_factory=list)  # what the image model was asked
-    no_picture: bool = False  # the image model answers with no image
+    broken: bool = False
+    prompts: list[str] = field(default_factory=list)
+    no_picture: bool = False
 
     async def post(self, url: str, *, json: object, headers: dict[str, str]) -> httpx.Response:
+        del headers
         assert isinstance(json, dict)
-        if json.get("modalities") == ["image", "text"]:
+        if "cloudflare.com" in url:
             self.calls.append("image")
-            self.prompts.append(str(json["messages"][0]["content"]))
+            self.prompts.append(str(json.get("prompt", "")))
             if self.no_picture:
-                return httpx.Response(200, json={"choices": [{"message": {"content": "no"}}]})
+                return httpx.Response(200, json={"success": False, "result": None})
             return _picture()
         job, user = _job(json)
         self.calls.append(job)
@@ -138,16 +143,10 @@ def _picture() -> httpx.Response:
     out = io.BytesIO()
     Image.new("RGB", (900, 600), (40, 90, 120)).save(out, "PNG")
     data = base64.b64encode(out.getvalue()).decode()
-    url = f"data:image/png;base64,{data}"
-    message = {"content": "", "images": [{"type": "image_url", "image_url": {"url": url}}]}
-    usage = {"prompt_tokens": 10, "completion_tokens": 10, "cost": 0.002}
-    return httpx.Response(200, json={"choices": [{"message": message}], "usage": usage})
+    return httpx.Response(200, json={"success": True, "result": {"image": data}})
 
 
 def sample_frames(n: int = 99) -> tuple[list[Frame], dict[str, dict[str, str]]]:
-    """Real words in the code-built layout: slides (and their fields) for
-    tests that need any. Charts and visuals are left out: their own tests
-    draw them."""
     outline = files.load("pitch-devtools").outline
     assert outline is not None
     frames, fields = [], {}

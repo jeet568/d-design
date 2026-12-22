@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from engine.components import charts
 from engine.content import rules
 from engine.content.arcs import ARCS, arc_for
-from engine.llm.openrouter import ModelError, Seam
+from engine.llm.gemini import ModelError, Seam
 from engine.models import (
     Brief,
     ChartPoint,

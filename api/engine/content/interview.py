@@ -13,7 +13,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from engine.content.arcs import arc_for
-from engine.llm.openrouter import ModelError, Seam
+from engine.llm.gemini import ModelError, Seam
 from engine.models import Answer, Brief, Pasted
 from lib.result import Err, Result, ok
 

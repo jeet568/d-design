@@ -16,10 +16,14 @@ export function DecksList() {
   const [decks, setDecks] = useState<Result<DeckRow[]> | null>(null);
 
   useEffect(() => {
-    let live = true;
-    void loadDecks().then((r) => live && setDecks(r ?? { ok: false, error: "Sign in to see your decks." }));
+    const controller = new AbortController();
+    void loadDecks(controller.signal).then((r) => {
+      if (!controller.signal.aborted) {
+        setDecks(r ?? { ok: false, error: "Sign in to see your decks." });
+      }
+    });
     return () => {
-      live = false;
+      controller.abort();
     };
   }, []);
 

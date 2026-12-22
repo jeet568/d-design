@@ -93,6 +93,7 @@ async def measure(
     """
     with open(work_file, "w") as out:  # noqa: ASYNC230 - one small local write
         out.write(qa_document(theme, frames))
+    work_uri = Path(work_file).resolve().as_uri()  # noqa: ASYNC240 - one local path
     arg = {
         "slides": fields,
         "theme": {
@@ -107,7 +108,7 @@ async def measure(
         browser = await pw.chromium.launch()
         page = await browser.new_page(viewport={"width": 1920, "height": 1080})
         await page.route("**/*", _abort)
-        await page.goto("file://" + work_file)
+        await page.goto(work_uri)
         await page.evaluate("document.fonts.ready")
         raw = await page.evaluate(_MEASURE, arg)
         hosts = page.locator(".dd-slide")

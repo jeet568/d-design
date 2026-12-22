@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from engine.components import charts
 from engine.design.theme import Theme
-from engine.llm.openrouter import ModelError, Seam
+from engine.llm.gemini import ModelError, Seam
 from engine.models import SlidePlan, Storyline
 from lib.result import Err, Result, ok
 

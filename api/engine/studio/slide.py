@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from engine.components import charts, visuals
 from engine.compose.document import Frame
 from engine.design.theme import Theme
-from engine.llm.openrouter import Reply, parse_fenced
+from engine.llm.gemini import Reply, parse_fenced
 from engine.models import SlidePlan
 from engine.qa.lint import lint
 from engine.qa.sanitize import sanitize

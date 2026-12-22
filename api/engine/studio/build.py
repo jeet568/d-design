@@ -27,7 +27,7 @@ from engine.design import languages
 from engine.design.color import from_hex
 from engine.design.theme import Theme
 from engine.export.assemble import assemble
-from engine.llm.openrouter import ModelError, Seam
+from engine.llm.gemini import ModelError, Seam
 from engine.models import Slide, SlidePlan, SlideQA, Storyline
 from engine.qa import browser, metrics
 from engine.studio import design, direct, improve, review

@@ -24,11 +24,12 @@ scopes either one to a user. The types every store returns live here.
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import secrets
 import shutil
+import sys
+import threading
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -137,6 +138,7 @@ def _write(path: Path, text: str) -> None:
 class Store:
     def __init__(self, root: Path) -> None:
         self.root = root
+        self._claim_lock = threading.Lock()
         for state in ("queued", "running", "done"):
             (root / "jobs" / state).mkdir(parents=True, exist_ok=True)
         (root / "decks").mkdir(parents=True, exist_ok=True)
@@ -152,12 +154,25 @@ class Store:
     def _lock(self, deck_id: str) -> Iterator[None]:
         path = self.dir(deck_id) / ".lock"
         path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a") as handle:
-            fcntl.flock(handle, fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                fcntl.flock(handle, fcntl.LOCK_UN)
+        with path.open("a+") as handle:
+            if sys.platform == "win32":
+                import msvcrt
+
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+                try:
+                    yield
+                finally:
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(handle, fcntl.LOCK_EX)
+                try:
+                    yield
+                finally:
+                    fcntl.flock(handle, fcntl.LOCK_UN)
 
     def create(self, brief: Brief, owner_id: str | None = None) -> Deck:
         deck_id = secrets.token_hex(6)
@@ -390,7 +405,7 @@ class Store:
         for path in (self.root / "jobs" / state).glob("*.json"):
             try:
                 out.append(Job.model_validate_json(path.read_text()))
-            except FileNotFoundError:
+            except (FileNotFoundError, PermissionError):
                 continue  # claimed between the listing and the read
         return sorted(out, key=lambda j: j.created)
 
@@ -417,18 +432,19 @@ class Store:
             return job
 
     def claim(self) -> Job | None:
-        """The oldest queued job, moved to running/ by one atomic rename."""
-        for job in self._jobs("queued"):
-            src = self.root / "jobs" / "queued" / f"{job.id}.json"
-            dst = self.root / "jobs" / "running" / f"{job.id}.json"
-            try:
-                os.rename(src, dst)
-            except FileNotFoundError:
-                continue  # another worker won it
-            claimed = job.model_copy(update={"attempts": job.attempts + 1})
-            _write(dst, claimed.model_dump_json())
-            self.beat(claimed)
-            return claimed
+        """The oldest queued job, moved to running/ under a claim lock."""
+        with self._claim_lock:
+            for job in self._jobs("queued"):
+                src = self.root / "jobs" / "queued" / f"{job.id}.json"
+                dst = self.root / "jobs" / "running" / f"{job.id}.json"
+                try:
+                    os.rename(src, dst)
+                except (FileNotFoundError, FileExistsError, PermissionError):
+                    continue  # another worker won it
+                claimed = job.model_copy(update={"attempts": job.attempts + 1})
+                _write(dst, claimed.model_dump_json())
+                self.beat(claimed)
+                return claimed
         return None
 
     def beat(self, job: Job) -> None:

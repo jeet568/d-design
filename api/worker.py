@@ -16,7 +16,6 @@ import asyncio
 import json
 import re
 import sys
-import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 
@@ -51,6 +50,10 @@ BEAT_S = 10.0
 
 HUMAN = {
     "transport": "The writing service didn't answer. Try again in a minute.",
+    "rate_limit": (
+        "Google Gemini's rate limit or request quota has been reached. "
+        "Wait a moment and try again later."
+    ),
     "truncated": "The writing service cut its answer short. Try again.",
     "refused": "The writing service declined this brief. Try rewording it.",
     "invalid": "The writing service sent back something we couldn't use. Try again.",
@@ -629,13 +632,19 @@ def main() -> int:
     cfg = settings.load()
     store = open_store(cfg)
     print(f"worker: {cfg.data_dir}", flush=True)
-    while True:
-        try:
-            did = asyncio.run(
-                once(
+
+    async def _loop() -> None:
+        while True:
+            try:
+                did = await once(
                     store,
                     make_seam=lambda deck_id: Seam(
-                        api_key=cfg.openrouter_api_key, providers=cfg.providers, deck_id=deck_id
+                        api_key=cfg.gemini_api_key,
+                        deck_id=deck_id,
+                        cloudflare_account_id=cfg.cloudflare_account_id,
+                        cloudflare_api_token=cfg.cloudflare_api_token,
+                        default_reasoning=cfg.reasoning_effort,
+                        default_reasoning_max_tokens=cfg.reasoning_max_tokens,
                     ),
                     writing=cfg.model_writing,
                     design=cfg.model_design,
@@ -643,12 +652,14 @@ def main() -> int:
                     image=cfg.model_image,
                     cheap=cfg.model_cheap,
                 )
-            )
-        except Exception as e:
-            print(f"worker: job failed with {type(e).__name__}", flush=True)  # never content
-            did = True
-        if not did:
-            time.sleep(1.0)
+            except Exception as e:
+                print(f"worker: job failed with {type(e).__name__}", flush=True)  # never content
+                did = True
+            if not did:
+                await asyncio.sleep(1.0)
+
+    asyncio.run(_loop())
+    return 0
 
 
 if __name__ == "__main__":

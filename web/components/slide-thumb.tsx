@@ -15,6 +15,8 @@ export function SlideThumb({
       alt={alt}
       width={1920}
       height={1080}
+      loading="lazy"
+      decoding="async"
       className={`block aspect-video h-auto w-full border border-rule bg-paper-2 ${className}`}
       draggable={false}
     />

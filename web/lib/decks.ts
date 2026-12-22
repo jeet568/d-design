@@ -47,10 +47,10 @@ function row(v: unknown): DeckRow | null {
 }
 
 /** null: signed out (the caller shows nothing); otherwise the decks or why not. */
-export async function loadDecks(): Promise<Result<DeckRow[]> | null> {
+export async function loadDecks(signal?: AbortSignal): Promise<Result<DeckRow[]> | null> {
   let res: Response;
   try {
-    res = await fetch("/api/decks", { headers: { accept: "application/json" } });
+    res = await fetch("/api/decks", { headers: { accept: "application/json" }, signal });
   } catch {
     return err("We can't reach the deck service right now.");
   }

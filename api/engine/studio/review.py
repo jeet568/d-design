@@ -16,7 +16,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 from pydantic import BaseModel, Field
 
-from engine.llm.openrouter import ModelError, Seam
+from engine.llm.gemini import ModelError, Seam
 from engine.studio.slide import SCORING
 from lib.result import Err, Result, ok
 

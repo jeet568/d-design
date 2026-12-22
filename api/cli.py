@@ -58,7 +58,14 @@ def _ids(which: str) -> list[str]:
 
 
 def _seam(cfg: settings.Settings, deck_id: str = "") -> Seam:
-    return Seam(api_key=cfg.openrouter_api_key, providers=cfg.providers, deck_id=deck_id)
+    return Seam(
+        api_key=cfg.gemini_api_key,
+        deck_id=deck_id,
+        cloudflare_account_id=cfg.cloudflare_account_id,
+        cloudflare_api_token=cfg.cloudflare_api_token,
+        default_reasoning=cfg.reasoning_effort,
+        default_reasoning_max_tokens=cfg.reasoning_max_tokens,
+    )
 
 
 async def _smoke(cfg: settings.Settings) -> int:

@@ -28,8 +28,8 @@ from pydantic import BaseModel, Field, ValidationError
 
 from engine.content import rules
 from engine.content.arcs import EVIDENCE, arc_for
-from engine.llm.openrouter import Citation as Found
-from engine.llm.openrouter import ModelError, Reply, Seam, parse_fenced
+from engine.llm.gemini import Citation as Found
+from engine.llm.gemini import ModelError, Reply, Seam, parse_fenced
 from engine.models import Brief, Citation, Fact
 from lib.result import Err, Result, err, ok
 
@@ -260,15 +260,9 @@ Answer with one ```json block and nothing else:
 
 
 def _tool() -> dict[str, object]:
-    return {
-        "type": "openrouter:web_search",
-        "parameters": {
-            "engine": "exa",
-            "max_results": 10,
-            "max_total_results": MAX_RESULTS,
-            "excluded_domains": list(FARMS),
-        },
-    }
+    # Gemini native Google Search grounding. Chunks without supporting snippet
+    # text arrive with content="" and are rejected by verify() / verify_about().
+    return {"googleSearch": {}}
 
 
 async def research(

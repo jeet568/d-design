@@ -11,7 +11,7 @@ from engine.content.interview import Question
 from engine.design.sampler import look_for, recolour
 from engine.design.theme import build as build_theme
 from engine.export import pdf
-from engine.llm.openrouter import (
+from engine.llm.gemini import (
     ModelError,
     Reply,
     Seam,

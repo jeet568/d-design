@@ -3,7 +3,7 @@ source is discarded. Offline: the citations are built here."""
 
 from __future__ import annotations
 
-from engine.llm.openrouter import Citation as Found
+from engine.llm.gemini import Citation as Found
 from engine.models import Brief, Pasted
 from engine.studio.research import Candidate, user_facts, verify
 
