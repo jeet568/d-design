@@ -199,6 +199,12 @@ def create_app(
     def me_out(user: User) -> MeOut:
         return MeOut(id=user.id, email=user.email, name=user.name, avatar=user.avatar)
 
+    @api.get("/healthz")
+    @api.head("/healthz", include_in_schema=False)
+    def healthz() -> dict[str, str]:
+        """Lightweight liveness check with no database or external calls."""
+        return {"status": "ok"}
+
     @api.get("/api/me", response_model=None)
     def me(t: Me) -> MeOut | JSONResponse:
         user = store.get_user(t.user_id)

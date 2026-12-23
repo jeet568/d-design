@@ -53,6 +53,14 @@ def _fill(path: str, deck_id: str) -> str:
     return re.sub(r"\{name\}", "preview-0-1.png", path)
 
 
+def test_healthz_returns_ok_without_auth(tmp_path: Path) -> None:
+    client, _, _ = _setup(tmp_path)
+    got = client.get("/healthz")
+    assert got.status_code == 200
+    assert got.json() == {"status": "ok"}
+    assert client.head("/healthz").status_code == 200
+
+
 def test_every_route_refuses_a_request_with_no_session(tmp_path: Path) -> None:
     client, _, deck_id = _setup(tmp_path)
     routes = _routes(client)
