@@ -61,6 +61,24 @@ def test_healthz_returns_ok_without_auth(tmp_path: Path) -> None:
     assert client.head("/healthz").status_code == 200
 
 
+def test_prod_serve_factory_exposes_healthz(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import settings
+    from app import serve
+
+    monkeypatch.setattr(settings, "REPO_ROOT", tmp_path)
+    monkeypatch.delenv("APP_DATABASE_URL", raising=False)
+    monkeypatch.delenv("AUTH_DISABLED", raising=False)
+    monkeypatch.setenv("BETTER_AUTH_URL", ISSUER)
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    client = TestClient(serve())
+    got = client.get("/healthz")
+    assert got.status_code == 200
+    assert got.json() == {"status": "ok"}
+    assert client.head("/healthz").status_code == 200
+
+
 def test_every_route_refuses_a_request_with_no_session(tmp_path: Path) -> None:
     client, _, deck_id = _setup(tmp_path)
     routes = _routes(client)

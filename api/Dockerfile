@@ -9,5 +9,5 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --no-install-project
 COPY . .
 RUN uv sync
-# "::" so Railway's private network (IPv6) reaches it.
-CMD ["sh", "-c", "uv run --no-sync alembic upgrade head && exec uv run --no-sync uvicorn app:serve --factory --host :: --port ${PORT:-8000}"]
+# Default to IPv4 (0.0.0.0) for Render health checks; set HOST=:: for IPv6-only networks.
+CMD ["sh", "-c", "uv run --no-sync alembic upgrade head && exec uv run --no-sync uvicorn app:serve --factory --host ${HOST:-0.0.0.0} --port ${PORT:-8000}"]
