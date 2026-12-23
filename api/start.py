@@ -37,9 +37,7 @@ def worker_command() -> list[str]:
     return [sys.executable, "worker.py"]
 
 
-def stop_children(
-    procs: list[subprocess.Popen[bytes]], timeout_s: float = STOP_TIMEOUT_S
-) -> None:
+def stop_children(procs: list[subprocess.Popen[bytes]], timeout_s: float = STOP_TIMEOUT_S) -> None:
     """Terminate running children gracefully, then kill any still alive."""
     for proc in procs:
         if proc.poll() is None:
