@@ -1,4 +1,4 @@
-"""Tests for the combined API + worker supervisor (start.py)."""
+"""Tests for the API process supervisor (start.py)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,24 @@ import sys
 import threading
 import time
 
+import pytest
+
 import start
+
+
+def test_main_starts_only_api_without_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[str, list[str]]] = []
+
+    def fake_supervise(commands: list[tuple[str, list[str]]]) -> int:
+        seen.extend(commands)
+        return 0
+
+    monkeypatch.setenv("HOST", "0.0.0.0")
+    monkeypatch.setenv("PORT", "10000")
+    monkeypatch.setattr(start, "supervise", fake_supervise)
+
+    assert start.main() == 0
+    assert seen == [("api", start.api_command("0.0.0.0", "10000"))]
 
 
 def test_commands_bind_expected_host_port_and_worker() -> None:

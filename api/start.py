@@ -1,9 +1,8 @@
-"""Process supervisor for running FastAPI and worker.py in one container.
+"""Process supervisor for running FastAPI in the Render API container.
 
-Launches Uvicorn (0.0.0.0:$PORT) and worker.py directly without running
-database migrations, forwards SIGTERM/SIGINT cleanly to both children, and
-terminates the surviving child if either exits unexpectedly so no orphan
-process remains.
+Launches Uvicorn (0.0.0.0:$PORT) directly without running database migrations
+or the background worker (Railway runs worker.py separately). Forwards
+SIGTERM/SIGINT cleanly to the API child process.
 """
 
 from __future__ import annotations
@@ -95,12 +94,7 @@ def supervise(
 def main() -> int:
     host = os.environ.get("HOST", "0.0.0.0")  # noqa: S104 - container bind for Render
     port = os.environ.get("PORT", "8000")
-    return supervise(
-        [
-            ("api", api_command(host, port)),
-            ("worker", worker_command()),
-        ]
-    )
+    return supervise([("api", api_command(host, port))])
 
 
 if __name__ == "__main__":

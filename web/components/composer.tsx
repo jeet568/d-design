@@ -4,7 +4,7 @@
 // box, a real brief as the placeholder, real example briefs as chips. No
 // templates, no tour, no form above the prompt (docs/design/app.md § 1).
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Chevron } from "@/components/chevron";
 import { Button } from "@/components/ui/button";
@@ -82,6 +82,8 @@ const TYPE_LABEL: Record<string, string> = {
   auto: "Pitch",
 };
 
+type SubmitPhase = "idle" | "starting" | "creating";
+
 export function Composer({ examples }: { examples: Example[] }) {
   const router = useRouter();
   const [text, setText] = useState("");
@@ -89,33 +91,55 @@ export function Composer({ examples }: { examples: Example[] }) {
   const [kind, setKind] = useState<DeckKind>("auto");
   const [tone, setTone] = useState<DeckTone>("confident");
   const [slides, setSlides] = useState(SLIDES.start);
+  const [phase, setPhase] = useState<SubmitPhase>("idle");
+  const busyRef = useRef(false);
+  const busy = phase !== "idle";
   const label = useId();
 
   const start = async () => {
     // Every start is a real deck, built by the API and the worker. An example
     // chip only fills the box (the recorded runs are gone: owner, 2026-10-10).
+    if (busyRef.current) return;
     if (!text.trim()) {
       setNotice("Say what you're presenting first, or pick an example below.");
       return;
     }
+    busyRef.current = true;
     setNotice(null);
+    setPhase("starting");
     const options: NewDeckOptions = { kind, tone, slides };
-    const session = await authClient.getSession();
-    if (!session.data) {
-      remember({ prompt: text.trim(), options });
-      router.push(`/sign-up?next=${encodeURIComponent("/")}`);
+    try {
+      const session = await authClient.getSession();
+      if (!session.data) {
+        remember({ prompt: text.trim(), options });
+        router.push(`/sign-up?next=${encodeURIComponent("/")}`);
+        return;
+      }
+    } catch {
+      busyRef.current = false;
+      setPhase("idle");
+      setNotice("Couldn't check your session. Please try again.");
       return;
     }
     await create(text.trim(), options);
   };
 
   const create = async (brief: string, options: NewDeckOptions) => {
-    const made = await api.create(brief, options);
-    if (made.ok) {
-      router.push(`/d/${made.value.id}`);
-      return;
+    try {
+      const made = await api.create(brief, options);
+      if (made.ok) {
+        setPhase("creating");
+        router.push(`/d/${made.value.id}`);
+        return;
+      }
+      busyRef.current = false;
+      setPhase("idle");
+      setNotice(made.error);
+    } catch {
+      busyRef.current = false;
+      setPhase("idle");
+      setNotice("Couldn't start your deck. Please try again.");
     }
-    setNotice(made.error);
   };
 
   // Back from sign-up or sign-in with a brief waiting: start it.
@@ -123,9 +147,11 @@ export function Composer({ examples }: { examples: Example[] }) {
     let live = true;
     const resume = async () => {
       const session = await authClient.getSession();
-      if (!live || !session.data) return;
+      if (!live || !session.data || busyRef.current) return;
       const pending = takePending();
       if (!pending) return;
+      busyRef.current = true;
+      setPhase("starting");
       setText(pending.prompt);
       await create(pending.prompt, pending.options);
     };
@@ -172,8 +198,20 @@ export function Composer({ examples }: { examples: Example[] }) {
           <Choice label="Kind" value={kind} options={KINDS} onChange={setKind} />
           <Stepper value={slides} onChange={setSlides} />
           <Choice label="Tone" value={tone} options={TONES} onChange={setTone} />
-          <Button type="submit" size="lg" className="ml-auto px-6">
-            Start <span aria-hidden="true">→</span>
+          <Button type="submit" size="lg" className="ml-auto px-6" disabled={busy} aria-busy={busy}>
+            {busy ? (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="size-3.5 animate-spin rounded-full border-[1.5px] border-current/30 border-t-current"
+                />
+                {phase === "creating" ? "Creating your deck..." : "Starting..."}
+              </>
+            ) : (
+              <>
+                Start <span aria-hidden="true">→</span>
+              </>
+            )}
           </Button>
         </div>
       </div>
